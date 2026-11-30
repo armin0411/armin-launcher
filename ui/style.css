@@ -493,10 +493,11 @@ main.list .section-divider {
   color: var(--ink-soft);
 }
 .category-with-size { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
-.category-with-size .badge { min-width: 0; overflow-wrap: anywhere; }
+.category-with-size .badge { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-disk-size { color: var(--strong); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .app-meta { margin-top: auto; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
-.version { font-size: 11px; font-weight: 500; color: var(--ink-soft); overflow-wrap: anywhere; line-height: 1.4; }
+.app-meta .category-with-size { flex-shrink: 0; max-width: 65%; }
+.version { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 500; color: var(--ink-soft); line-height: 1.4; }
 .version .latest { color: var(--strong); font-weight: 600; }
 .version .arrow { padding: 0 4px; color: var(--muted); }
 

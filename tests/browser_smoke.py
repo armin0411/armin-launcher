@@ -111,7 +111,7 @@ def main():
             artifact.truncate(123_000_000)
         state_path = home / '.local/share/launchcraft/state.json'
         state_path.parent.mkdir(parents=True)
-        atomic_json(state_path, {'installed': {'lynx-share': {'version': 'v9.0'}}})
+        atomic_json(state_path, {'installed': {'lynx-share': {'version': 'v0.1.32-alpha'}}})
         codex = home / 'codex'
         codex.write_text(f'#!{sys.executable}\n' + r"""import json
 import sys
@@ -144,7 +144,7 @@ print(json.dumps({'reply': reply}))
         offline_launcher = """
 from launcher import Engine, main
 
-Engine.github_release = lambda self, app: {'tag': 'v0.0.1'}
+Engine.github_release = lambda self, app: {'tag': 'v0.1.32-alpha' if app['id'] == 'lynx-share' else 'v0.0.1'}
 Engine._refresh_package_group = lambda self, source, apps: ({}, [])
 main()
 """
@@ -171,7 +171,12 @@ main()
             disk_usage = """document.querySelector('.card[data-id="lynx-share"] .app-disk-size')"""
             assert cdp.evaluate(f"{disk_usage}.textContent") == '0.12 GB'
             assert cdp.evaluate(f"{disk_usage}.previousElementSibling.textContent") == 'Audio'
-            assert cdp.evaluate("state.apps.find(app => app.id === 'lynx-share').installed") == 'v9.0'
+            version = """document.querySelector('.card[data-id="lynx-share"] .version')"""
+            assert cdp.evaluate(f"{version}.title") == 'v0.1.32 → v0.1.32'
+            assert cdp.evaluate("state.apps.find(app => app.id === 'lynx-share').installed") == 'v0.1.32-alpha'
+            assert cdp.evaluate("['1.2.3-beta.2', '1.2.3rc1', 'v1.2.3-preview.4', '17:5.2.2-3'].map(compactVersion)") == [
+                '1.2.3', '1.2.3', 'v1.2.3', '17:5.2.2-3'
+            ]
             def click(selector):
                 cdp.evaluate(f'document.querySelector({json.dumps(selector)}).click()')
             cdp.call('Emulation.setDeviceMetricsOverride', dict(width=1440, height=1100, deviceScaleFactor=1, mobile=False))
@@ -325,6 +330,8 @@ main()
             assert cdp.evaluate(f"{disk_usage}.getBoundingClientRect().width > 0"), 'mobile list hides disk usage'
             assert cdp.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), 'mobile list overflow'
             click('#grid-view')
+            assert cdp.evaluate(f"{version}.scrollWidth <= {version}.clientWidth"), 'compact LYNX SHARE version should fit on the card'
+            assert cdp.evaluate(f"{disk_usage}.previousElementSibling.scrollWidth <= {disk_usage}.previousElementSibling.clientWidth"), 'LYNX SHARE category should fit'
             click('#ai-maintain')
             click('#ai-settings-toggle')
             assert cdp.evaluate("""(() => {

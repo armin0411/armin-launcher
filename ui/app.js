@@ -245,11 +245,17 @@ function setView(value, persist = true) {
   if (persist) savePref({view});
   renderApps();
 }
+function compactVersion(version) {
+  const prerelease = /^((?:\d+:)?v?\d+(?:\.\d+)*)[-._ ]?(?:alpha|beta|rc|preview|pre(?:release)?|nightly|canary|dev|snapshot|experimental|[ab](?=\d))(?=$|[\d.+_ -]).*$/i;
+  return version.replace(prerelease, '$1');
+}
 function versions(a) {
   if (a.source.type === 'local') {
     return `<span class="version mono">${a.installed ? 'local build' : 'not found'}</span>`;
   }
-  return `<span class="version mono">${escapeHTML(a.installed || '—')}<span class="arrow">→</span><span class="latest">${escapeHTML(a.latest || 'not checked')}</span></span>`;
+  const installed = compactVersion(a.installed || '—');
+  const latest = compactVersion(a.latest || 'not checked');
+  return `<span class="version mono" title="${escapeHTML(installed + ' → ' + latest)}">${escapeHTML(installed)}<span class="arrow">→</span><span class="latest">${escapeHTML(latest)}</span></span>`;
 }
 function statusBadge(a) {
   const pending = pendingOps.get(a.id);
