@@ -17,6 +17,7 @@ import threading
 import time
 import unittest
 from unittest.mock import patch
+import zipfile
 
 from launcher import Catalog, Engine, Server, Cancelled, atomic_json, validate_catalog
 
@@ -289,6 +290,22 @@ class InstallTests(Fixture):
             engine.install_tarball(app, archive, 'v3')
         self.assertFalse((self.home / 'escape').exists())
         self.assertEqual(target.read_bytes(), b'bin')
+
+    def test_zip_install_keeps_stable_binary_path_across_wrapped_releases(self):
+        engine = self.engine()
+        app = copy.deepcopy(APP)
+        app['install'] = dict(type='zip', bin='app.exe', launch='app.exe')
+        archive = self.home / 'portable.zip'
+
+        with patch('launcher.IS_WIN', True):
+            for tag in ('v1', 'v2'):
+                with zipfile.ZipFile(archive, 'w') as bundle:
+                    bundle.writestr(f'portable-{tag}/app.exe', tag)
+                    bundle.writestr(f'portable-{tag}/runtime.dll', b'dependency')
+                target = engine.install_zip(app, archive, tag)
+                self.assertEqual(engine.launch_argv(app), [str(target)])
+                self.assertEqual(target.read_text(), tag)
+                self.assertEqual(target.with_name('runtime.dll').read_bytes(), b'dependency')
 
     def test_appimage_install_desktop_detect_open_uninstall(self):
         engine = self.engine()

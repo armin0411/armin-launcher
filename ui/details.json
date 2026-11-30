@@ -846,6 +846,34 @@
       }
     ]
   },
+  "lynx-share": {
+    "about": "LYNX SHARE is a lightweight, open-source digital audio workstation for writing, recording, arranging, and mixing music. It is currently in alpha.",
+    "features": [
+      {
+        "title": "Three production workflows",
+        "text": "Use the pattern-based Playlist, launch clips in a grid, or arrange a song in the Simple layout."
+      },
+      {
+        "title": "FL Studio and Ableton Live projects",
+        "text": "Open and export FL Studio projects (.flp) and Ableton Live sets (.als)."
+      },
+      {
+        "title": "Instruments, effects, and plugins",
+        "text": "Sequence notes in the piano roll, mix with built-in effects, and host VST3 and CLAP plugins."
+      }
+    ],
+    "shots": [
+      {
+        "caption": "Playlist arrangement",
+        "url": "/shots/lynx-share-1.webp"
+      },
+      {
+        "caption": "Piano roll",
+        "url": "/shots/lynx-share-2.webp"
+      }
+    ],
+    "accent2": "#ff5a5f"
+  },
   "concat": {
     "about": "Concat is a local-first, cross-platform video editor built in Rust with GPU-accelerated rendering, multi-track timelines, local Whisper auto-captions, and 4K 60fps export.",
     "features": [

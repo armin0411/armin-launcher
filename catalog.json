@@ -536,6 +536,27 @@
       "hidden": false
     },
     {
+      "id": "lynx-share",
+      "name": "LYNX SHARE",
+      "publisher": "Ka1-S",
+      "category": "Audio",
+      "tagline": "Open-source digital audio workstation with FL Studio and Ableton Live project support",
+      "accent": "#e5383b",
+      "website": "https://lynx-share.com/",
+      "source": {
+        "type": "github_release",
+        "repo": "Ka1-S/LYNX-SHARE",
+        "asset_pattern": "LYNX-{version}-x86_64.AppImage",
+        "prerelease": true
+      },
+      "install": {
+        "type": "appimage",
+        "binary_name": "lynx-share.AppImage",
+        "launch": "lynx-share.AppImage"
+      },
+      "hidden": false
+    },
+    {
       "id": "concat",
       "name": "Concat",
       "publisher": "jub0t",

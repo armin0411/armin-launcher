@@ -2314,11 +2314,17 @@ class Engine:
                     if rel.is_absolute() or '..' in rel.parts:
                         raise ValueError(f'Unsafe archive member: {member.filename}')
                     archive.extract(member, staging)
-            binary = staging / app['install']['bin']
-            if not binary.is_file():
-                raise ValueError(f'Archive does not contain {app["install"]["bin"]}')
+            binary = app['install']['bin']
+            payload = staging
+            if not (payload / binary).is_file():
+                # Portable builds may put all files in a versioned top-level folder.
+                entries = list(staging.iterdir())
+                if len(entries) == 1 and entries[0].is_dir():
+                    payload = entries[0]
+            if not (payload / binary).is_file():
+                raise ValueError(f'Archive does not contain {binary}')
             if not dest.exists():
-                os.replace(staging, dest)
+                os.replace(payload, dest)
             current = base / 'current'
             if IS_WIN:
                 if current.exists() or current.is_symlink():
@@ -2331,7 +2337,7 @@ class Engine:
                     os.replace(link, current)
                 finally:
                     link.unlink(missing_ok=True)
-            return current / app['install']['bin']
+            return current / binary
         finally:
             if staging.exists():
                 shutil.rmtree(staging)
