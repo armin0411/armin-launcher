@@ -494,7 +494,7 @@ main.list .section-divider {
 }
 .category-with-size { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .category-with-size .badge { min-width: 0; overflow-wrap: anywhere; }
-.app-disk-size { color: var(--ink-soft); font-size: 10px; white-space: nowrap; }
+.app-disk-size { color: var(--strong); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .app-meta { margin-top: auto; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .version { font-size: 11px; font-weight: 500; color: var(--ink-soft); overflow-wrap: anywhere; line-height: 1.4; }
 .version .latest { color: var(--strong); font-weight: 600; }
