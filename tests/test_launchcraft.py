@@ -307,6 +307,35 @@ class InstallTests(Fixture):
                 self.assertEqual(target.read_text(), tag)
                 self.assertEqual(target.with_name('runtime.dll').read_bytes(), b'dependency')
 
+    def test_disk_usage_counts_retained_releases_and_app_data_once(self):
+        app = {**APP, 'install': dict(type='zip', bin='sample.exe', launch='sample.exe')}
+        atomic_json(self.catalog, dict(version=1, apps=[app]))
+        engine = self.engine()
+        archive = self.home / 'portable.zip'
+        with zipfile.ZipFile(archive, 'w') as bundle:
+            bundle.writestr('sample.exe', b'12345')
+        engine.install_zip(app, archive, 'v1')
+        target = engine.install_zip(app, archive, 'v2')
+        settings = self.home / '.config/sample'
+        settings.mkdir(parents=True)
+        (settings / 'prefs').write_bytes(b'123')
+        os.link(settings / 'prefs', settings / 'prefs-link')
+        expected_size = 13 if target.parent.is_symlink() else 18
+        self.assertEqual(engine.snapshot()['apps'][0]['disk_usage_bytes'], expected_size)
+        self.assertTrue(target.is_file())
+
+    def test_disk_usage_uses_native_package_size_in_bytes(self):
+        app = {**APP, 'source': dict(type='arch_repo', package='sample'),
+               'install': dict(type='pacman', package='sample', launch='sample')}
+        atomic_json(self.catalog, dict(version=1, apps=[app]))
+        engine = self.engine()
+        with patch('launcher.IS_WIN', False), patch.object(engine, 'command', side_effect=[
+            subprocess.CompletedProcess([], 0, 'sample 1.0\n', ''),
+            subprocess.CompletedProcess([], 0, 'Name : sample\nInstalled Size : 1.25 GiB\n', ''),
+        ]) as command:
+            self.assertEqual(engine.snapshot()['apps'][0]['disk_usage_bytes'], 1_342_177_280)
+            self.assertEqual(command.call_args.args[0], ['env', 'LC_ALL=C', 'pacman', '-Qi', 'sample'])
+
     def test_appimage_install_desktop_detect_open_uninstall(self):
         engine = self.engine()
         artifact = self.home / 'sample.AppImage'

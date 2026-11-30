@@ -18,6 +18,7 @@ import shlex
 import shutil
 import signal
 import ssl
+import stat
 import subprocess
 import sys
 import tarfile
@@ -61,6 +62,33 @@ def detect_platform():
     return 'linux'
 ID_RE = re.compile(r'^[a-z0-9][a-z0-9._-]*$')
 PKG_RE = re.compile(r'^[a-zA-Z0-9@_+][a-zA-Z0-9@._+-]*$')
+PACMAN_INSTALLERS = ('pacman_pkg', 'pacman', 'aur')
+WINDOWS_PACKAGE_INSTALLERS = ('winget', 'msi', 'exe')
+
+
+def file_tree_size(paths):
+    """Count file lengths once without following links into other trees."""
+    seen = set()
+    pending = list(paths)
+    size = 0
+    while pending:
+        path = pending.pop()
+        try:
+            info = path.lstat()
+            if getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                continue
+            identity = (info.st_dev, info.st_ino)
+            if info.st_ino and identity in seen:
+                continue
+            if info.st_ino:
+                seen.add(identity)
+            if stat.S_ISDIR(info.st_mode):
+                pending.extend(path.iterdir())
+            elif stat.S_ISREG(info.st_mode):
+                size += info.st_size
+        except OSError:
+            continue
+    return size
 
 
 def atomic_json(path, value):
@@ -311,7 +339,7 @@ class Engine:
     def installed(self, app, pacman_versions=None):
         ins = app['install']
         record = self.state['installed'].get(app['id'], {})
-        if ins['type'] in ('pacman_pkg', 'pacman', 'aur'):
+        if ins['type'] in PACMAN_INSTALLERS:
             if IS_WIN:
                 return None
             if pacman_versions is not None:
@@ -345,6 +373,85 @@ class Engine:
         if target.is_file():
             return record.get('version') or 'unknown'
         return None
+
+    def pacman_installed_sizes(self, packages):
+        if not packages:
+            return {}
+        result = self.command(['env', 'LC_ALL=C', 'pacman', '-Qi', *sorted(packages)], timeout=5)
+        sizes = {}
+        name = None
+        for line in result.stdout.splitlines():
+            label, _, value = line.partition(':')
+            if label.strip() == 'Name':
+                name = value.strip()
+            elif name and label.strip() == 'Installed Size':
+                match = re.fullmatch(r'\s*(\d+(?:\.\d+)?)\s+(B|KiB|MiB|GiB|TiB)\s*', value)
+                if match:
+                    power = ('B', 'KiB', 'MiB', 'GiB', 'TiB').index(match[2])
+                    sizes[name] = round(float(match[1]) * 1024 ** power)
+        return sizes
+
+    def windows_installed_sizes(self):
+        import winreg
+
+        def value(key, name, default=None):
+            try:
+                return winreg.QueryValueEx(key, name)[0]
+            except OSError:
+                return default
+
+        sizes = {}
+        uninstall = r'Software\Microsoft\Windows\CurrentVersion\Uninstall'
+        for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+                try:
+                    with winreg.OpenKey(hive, uninstall, 0, winreg.KEY_READ | view) as root:
+                        for i in range(winreg.QueryInfoKey(root)[0]):
+                            try:
+                                key_name = winreg.EnumKey(root, i)
+                                with winreg.OpenKey(root, key_name) as app:
+                                    size = value(app, 'EstimatedSize')
+                                    if not isinstance(size, int) or size <= 0:
+                                        continue
+                                    name = str(value(app, 'DisplayName') or '').strip().casefold()
+                                    version = str(value(app, 'DisplayVersion') or '').strip().casefold()
+                                    base_name = name.removesuffix(' ' + version) if version else name
+                                    for alias in (key_name.casefold(), name, base_name):
+                                        if alias:
+                                            sizes[alias] = max(sizes.get(alias, 0), size * 1024)
+                            except OSError:
+                                continue
+                except OSError:
+                    continue
+        return sizes
+
+    def app_disk_usage(self, app, data_paths, package_sizes):
+        ins = app['install']
+        kind = ins['type']
+        paths = list(data_paths)
+        package_size = None
+        if kind in PACMAN_INSTALLERS:
+            package_size = package_sizes.get(ins['package'])
+        elif kind in WINDOWS_PACKAGE_INSTALLERS:
+            package_size = package_sizes.get(ins['package'].casefold()) or package_sizes.get(app['name'].casefold())
+        elif kind == 'appimage':
+            paths.append(self.home / 'Applications' / ins['binary_name'])
+        elif kind in ('zip', 'tarball'):
+            paths.append(self.data / 'apps' / app['id'])
+        elif kind == 'local':
+            paths.extend((
+                Path(app['source']['path']).expanduser(),
+                self.home / '.local/lib' / app['id'],
+                self.home / '.local/state' / app['id'],
+            ))
+        if app['id'] == 'lynx-share':
+            paths.append(
+                Path(os.environ.get('APPDATA') or self.home / 'AppData/Roaming') / 'LYNX' if IS_WIN
+                else Path(os.environ.get('XDG_CONFIG_HOME') or self.home / '.config') / 'LYNX'
+            )
+        if app['installed'] and kind in (*PACMAN_INSTALLERS, *WINDOWS_PACKAGE_INSTALLERS) and package_size is None:
+            return None
+        return (package_size or 0) + file_tree_size(paths)
 
     def privilege_cmd(self):
         if os.environ.get('ARMIN_LAUNCHER_SUDO') == '1':
@@ -425,14 +532,24 @@ class Engine:
         details = self.load_details()
         cpu = self.cpu_info()
         pacman_versions = None
-        if not IS_WIN and any(a['install']['type'] in ('pacman_pkg', 'pacman', 'aur') for a in apps):
+        if not IS_WIN and any(a['install']['type'] in PACMAN_INSTALLERS for a in apps):
             output = self.command(['pacman', '-Q']).stdout
             pacman_versions = dict(line.split(maxsplit=1) for line in output.splitlines() if len(line.split()) == 2)
         for app in apps:
-            if pacman_versions is not None and app['install']['type'] in ('pacman_pkg', 'pacman', 'aur'):
+            if pacman_versions is not None and app['install']['type'] in PACMAN_INSTALLERS:
                 app['installed'] = self.installed(app, pacman_versions)
             else:
                 app['installed'] = self.installed(app)
+        if IS_WIN and any(a['install']['type'] in WINDOWS_PACKAGE_INSTALLERS for a in apps):
+            package_sizes = self.windows_installed_sizes()
+        else:
+            package_sizes = self.pacman_installed_sizes({
+                a['install']['package'] for a in apps if a['installed'] and a['install']['type'] in PACMAN_INSTALLERS
+            })
+        for app in apps:
+            data_paths = self.user_data_paths(app)
+            app['disk_usage_bytes'] = self.app_disk_usage(app, data_paths, package_sizes)
+            app['data_paths'] = [str(p) for p in data_paths]
         with self.lock:
             for app in apps:
                 release = self.cached_release(app)
@@ -443,7 +560,6 @@ class Engine:
                 app['verification'] = self.state['installed'].get(app['id'], {}).get('verification')
                 app['icon'] = self.icon_url(app['id'])
                 app['compatible'] = self.is_compatible(app)
-                app['data_paths'] = [str(p) for p in self.user_data_paths(app)]
                 app['build_info'] = self.app_build_info(app, details.get(app['id']), cpu['cores'])
             return dict(apps=apps, busy=self.busy, refreshing=self.refreshing, **self.ai_state(), ai_configured=bool(self.get_ai_key('openai')), ai_keys={p: bool(self.get_ai_key(p)) for p in ('openai', 'anthropic', 'gemini', 'openrouter', 'custom', 'subscription')}, ai_cli_tools={c: bool(shutil.which(c)) for c in ('opencode', 'codex', 'claude', 'gemini')}, ai_key_profiles={p: self.public_ai_keys(p) for p in ('openai', 'anthropic', 'gemini', 'openrouter', 'custom')}, ai_active_keys={p: self.active_ai_key_id(p) for p in ('openai', 'anthropic', 'gemini', 'openrouter', 'custom')}, ai_models=copy.deepcopy(self.state.get('ai_models', {})), notice=self.notice, last_error=self.last_error, warnings=self.warnings, platform=self.platform, cpu=cpu, prefs=copy.deepcopy(self.state.get('prefs', {})))
 

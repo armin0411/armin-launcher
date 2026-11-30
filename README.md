@@ -47,11 +47,11 @@ python3 launcher.py --headless-server --catalog /tmp/my-catalog.json
 ## Features
 
 - **Unified App Library** — Manage GitHub releases (`.pkg.tar.zst`, `.AppImage`, `.tar.*`), Arch repository packages, and AUR packages from one interface.
-- **On-demand update checks**. Click **Refresh** to check releases and package updates in parallel. If a source is slow or unavailable, the launcher keeps its cached result and reports a warning.
+- **Update checks**. The launcher checks releases and package updates in parallel when it opens. Use **Refresh** to check again. If a source is slow or unavailable, the launcher keeps its cached result and reports a warning.
 - **AI Maintain**. Open the side panel to ask about an app or run catalog maintenance. Choose a signed-in subscription CLI, an API provider, or a local endpoint under **Settings**. Choose **Maintain** and leave the message blank to audit the full catalog. Hide the panel to keep browsing, or reopen the launcher to follow a running task or see its last result.
 - **Resumable, Verified Downloads** — Interrupted downloads resume via HTTP `Range` requests and are verified against publisher `SHA256SUMS` or asset digests before installation.
 - **Batch Updates** — **Update All** downloads selected release packages and applies them in a single `pkexec pacman -U` transaction.
-- **Grid & Compact Table Views** — Switch between card grid and dense table view, filter by `All`, `Installed`, `Updates`, or `Hidden`, search instantly, and toggle dark/light themes or UI zoom (`Ctrl`/`Cmd` `+`, `-`, `0`).
+- **Grid & Compact Table Views** — Both views show each app’s disk usage in GB beside its category, including known app data. Filter by `All`, `Installed`, `Updates`, or `Hidden`, search instantly, and toggle dark/light themes or UI zoom (`Ctrl`/`Cmd` `+`, `-`, `0`).
 - **Live Catalog Editing** — Add apps via the **Add App** modal or edit `catalog.json` externally; changes appear without restarting.
 
 ---

@@ -105,6 +105,13 @@ def main():
         catalog = home / 'catalog.json'
         shutil.copyfile(ROOT / 'catalog.json', catalog)
         initial = json.loads(catalog.read_text())
+        appimage = home / 'Applications/lynx-share.AppImage'
+        appimage.parent.mkdir()
+        with appimage.open('wb') as artifact:
+            artifact.truncate(123_000_000)
+        state_path = home / '.local/share/launchcraft/state.json'
+        state_path.parent.mkdir(parents=True)
+        atomic_json(state_path, {'installed': {'lynx-share': {'version': 'v9.0'}}})
         codex = home / 'codex'
         codex.write_text(f'#!{sys.executable}\n' + r"""import json
 import sys
@@ -131,10 +138,17 @@ reply = (
 print(json.dumps({'reply': reply}))
 """)
         codex.chmod(0o755)
-        env = dict(os.environ, HOME=tmp, PATH=f'{home}{os.pathsep}{os.environ["PATH"]}')
+        env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=str(home / '.config'), PATH=f'{home}{os.pathsep}{os.environ["PATH"]}')
         for variable in ('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'OPENROUTER_API_KEY'):
             env.pop(variable, None)
-        server = subprocess.Popen([sys.executable, str(ROOT / 'launcher.py'), '--no-browser', '--catalog', str(catalog), '--startup-timeout', '30', '--grace', '.3'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        offline_launcher = """
+from launcher import Engine, main
+
+Engine.github_release = lambda self, app: {'tag': 'v0.0.1'}
+Engine._refresh_package_group = lambda self, source, apps: ({}, [])
+main()
+"""
+        server = subprocess.Popen([sys.executable, '-c', offline_launcher, '--no-browser', '--catalog', str(catalog), '--startup-timeout', '30', '--grace', '.3'], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
         browser = None
         try:
             url = server.stdout.readline().strip()
@@ -153,6 +167,11 @@ print(json.dumps({'reply': reply}))
             cdp.call('Runtime.enable')
             cdp.call('Page.enable')
             cdp.until("document.querySelectorAll('.card').length > 0 && typeof token !== 'undefined' && token.length > 0")
+            cdp.until("state.notice === 'Refresh complete' && !document.querySelector('#refresh').disabled")
+            disk_usage = """document.querySelector('.card[data-id="lynx-share"] .app-disk-size')"""
+            assert cdp.evaluate(f"{disk_usage}.textContent") == '0.12 GB'
+            assert cdp.evaluate(f"{disk_usage}.previousElementSibling.textContent") == 'Audio'
+            assert cdp.evaluate("state.apps.find(app => app.id === 'lynx-share').installed") == 'v9.0'
             def click(selector):
                 cdp.evaluate(f'document.querySelector({json.dumps(selector)}).click()')
             cdp.call('Emulation.setDeviceMetricsOverride', dict(width=1440, height=1100, deviceScaleFactor=1, mobile=False))
@@ -302,6 +321,10 @@ print(json.dumps({'reply': reply}))
             screenshot = cdp.call('Page.captureScreenshot', dict(format='png', captureBeyondViewport=False))
             (output / 'mobile.png').write_bytes(base64.b64decode(screenshot['data']))
             cdp.call('Emulation.setDeviceMetricsOverride', dict(width=360, height=640, deviceScaleFactor=1, mobile=False))
+            click('#list-view')
+            assert cdp.evaluate(f"{disk_usage}.getBoundingClientRect().width > 0"), 'mobile list hides disk usage'
+            assert cdp.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), 'mobile list overflow'
+            click('#grid-view')
             click('#ai-maintain')
             click('#ai-settings-toggle')
             assert cdp.evaluate("""(() => {
@@ -311,7 +334,7 @@ print(json.dumps({'reply': reply}))
             click('#ai-hide')
             atomic_json(catalog, {'version': 1, 'apps': [a for a in initial['apps'] if a['source']['type'] == 'local']})
             click('#refresh')
-            cdp.until("state.notice === 'Refresh complete' && !document.querySelector('#refresh').disabled")
+            cdp.until("state.notice === 'Refresh complete' && state.apps.every(app => app.source.type === 'local') && !document.querySelector('#refresh').disabled")
             assert not cdp.errors, cdp.errors
             cdp.call('Page.navigate', dict(url='about:blank'))
             server.wait(timeout=6)

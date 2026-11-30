@@ -327,6 +327,11 @@ function appIdentity(a, withTagline = false) {
     : `<span class="publisher">${escapeHTML(a.publisher)}</span>`;
   return `<div class="app-top">${icon}<div class="app-title"><h3>${formatAppName(a.name)}</h3>${sub}</div></div>`;
 }
+function formatDiskUsage(bytes) {
+  if (bytes == null) return '— GB';
+  if (bytes > 0 && bytes < 1e7) return '<0.01 GB';
+  return `${(bytes / 1e9).toFixed(2)} GB`;
+}
 function renderApps() {
   const query = $('#search').value.toLocaleLowerCase();
   const apps = state.apps.filter(a => {
@@ -350,7 +355,9 @@ function renderApps() {
     const accent2 = /^#[0-9a-f]{6}$/i.test(meta.accent2 || '') ? meta.accent2 : accent;
     const fadeA = meta.accent2 ? '5%' : `${3 + (idx % 2)}%`;
     const fadeB = meta.accent2 ? '2%' : `${1 + (idx % 2)}%`;
-    const badge = `<span class="badge">${escapeHTML(a.category)}</span>`;
+    const size = formatDiskUsage(a.disk_usage_bytes);
+    const sizeTitle = a.disk_usage_bytes == null ? 'Disk usage unavailable' : 'Disk usage including known app data';
+    const badge = `<span class="category-with-size"><span class="badge">${escapeHTML(a.category)}</span><span class="app-disk-size mono" title="${sizeTitle}">${escapeHTML(size)}</span></span>`;
     const released = formatReleased(a);
     const releasedLine = released ? `<span class="last-updated">Last updated: ${escapeHTML(released)}</span>` : '';
     const tagline = `<p class="tagline">${escapeHTML(a.tagline)}</p>`;
@@ -1421,8 +1428,19 @@ async function syncState() {
 async function connect() {
   try {
     let reconnecting = false;
+    let startupRefreshPending = true;
     events = new EventSource('/events');
-    events.addEventListener('state', event => applyState(JSON.parse(event.data)));
+    const refreshOnStartup = () => {
+      if (!startupRefreshPending || !token || events.readyState !== EventSource.OPEN) return;
+      if (state.refreshing || !state.busy) {
+        startupRefreshPending = false;
+        if (!state.refreshing) $('#refresh').click();
+      }
+    };
+    events.addEventListener('state', event => {
+      applyState(JSON.parse(event.data));
+      refreshOnStartup();
+    });
     events.addEventListener('ai', event => applyAiState(JSON.parse(event.data)));
     events.addEventListener('refresh-progress', event => {
       refreshProgress = JSON.parse(event.data);
@@ -1445,11 +1463,15 @@ async function connect() {
       }
     });
     events.addEventListener('connected', () => {
-      if (!reconnecting) return;
-      reconnecting = false;
-      syncState().catch(error => setNotice(error.message, true));
+      if (reconnecting) {
+        reconnecting = false;
+        syncState().then(refreshOnStartup).catch(error => setNotice(error.message, true));
+      } else {
+        refreshOnStartup();
+      }
     });
     await syncState();
+    refreshOnStartup();
   } catch (error) {setNotice(error.message, true);}
 }
 window.addEventListener('pagehide', () => events?.close());
