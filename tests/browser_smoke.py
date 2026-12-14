@@ -180,6 +180,30 @@ main()
             def click(selector):
                 cdp.evaluate(f'document.querySelector({json.dumps(selector)}).click()')
             cdp.call('Emulation.setDeviceMetricsOverride', dict(width=1440, height=1100, deviceScaleFactor=1, mobile=False))
+            if sys.platform.startswith('linux'):
+                toggle = "document.querySelector('#omarchy-auto-update')"
+                assert cdp.evaluate(f"!{toggle}.hidden && {toggle}.nextElementSibling.classList.contains('zoom')")
+                assert cdp.evaluate(f"{toggle}.getAttribute('aria-checked')") == 'true'
+                assert 'YOUR SOFTWARE. READY TO GO.' not in cdp.evaluate("document.querySelector('.masthead').textContent")
+                (home / '.config/omarchy').mkdir(parents=True)
+                subprocess.run([sys.executable, str(ROOT / 'install-desktop')], env=env, check=True, capture_output=True)
+                hook = home / '.config/omarchy/hooks/post-update.d/armin-launcher.hook'
+                updater = home / '.local/bin/launchcraft-ctl'
+                updater.write_text('#!/bin/sh\necho "$ARMIN_LAUNCHER_SUDO $*"\n')
+
+                def run_hook():
+                    return subprocess.check_output([str(hook)], env=env, text=True)
+
+                assert run_hook() == '1 update-installed\n'
+                click('#omarchy-auto-update')
+                cdp.until(f"{toggle}.getAttribute('aria-checked') === 'false' && !{toggle}.disabled")
+                assert run_hook() == ''
+                cdp.call('Page.reload')
+                cdp.until(f"!!{toggle} && !{toggle}.hidden && token && !state.refreshing")
+                assert cdp.evaluate(f"{toggle}.getAttribute('aria-checked')") == 'false'
+                click('#omarchy-auto-update')
+                cdp.until(f"{toggle}.getAttribute('aria-checked') === 'true' && !{toggle}.disabled")
+                assert run_hook() == '1 update-installed\n'
             cdp.until("document.querySelector('#counts strong')?.textContent !== undefined")
             assert cdp.evaluate("currentTheme") == 'catppuccin'
             for theme_id in ('default', 'light'):

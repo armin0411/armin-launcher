@@ -4,6 +4,7 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
+from launcher import OMARCHY_UPDATE_DISABLED
 
 root = Path(__file__).resolve().parent
 home = Path.home()
@@ -21,7 +22,7 @@ entry = applications / 'ArminLauncher.desktop'
 old_entry = applications / 'LaunchCraft.desktop'
 if old_entry.exists():
     old_entry.unlink()
-entry.write_text('[Desktop Entry]\nVersion=1.0\nType=Application\nName=Armin Launcher\nComment=Your software, ready to go\nExec=' + str(bin_dir / 'launchcraft') + '\nIcon=launchcraft\nTerminal=false\nCategories=System;Utility;\nStartupWMClass=Armin Launcher\nKeywords=Apps;Launcher;Updates;Software;Armin Launcher;LaunchCraft;\n')
+entry.write_text('[Desktop Entry]\nVersion=1.0\nType=Application\nName=Armin Launcher\nExec=' + str(bin_dir / 'launchcraft') + '\nIcon=launchcraft\nTerminal=false\nCategories=System;Utility;\nStartupWMClass=Armin Launcher\nKeywords=Apps;Launcher;Updates;Software;Armin Launcher;LaunchCraft;\n')
 if shutil.which('update-desktop-database'):
     subprocess.run(['update-desktop-database', str(applications)], check=False)
 if shutil.which('gtk-update-icon-cache'):
@@ -30,7 +31,13 @@ omarchy_hooks = home / '.config/omarchy/hooks/post-update.d'
 if (home / '.config/omarchy').is_dir() or Path('/usr/share/omarchy').is_dir():
     omarchy_hooks.mkdir(parents=True, exist_ok=True)
     hook = omarchy_hooks / 'armin-launcher.hook'
-    hook.write_text('#!/bin/sh\nARMIN_LAUNCHER_SUDO=1 exec ' + shlex.quote(str(bin_dir / 'launchcraft-ctl')) + ' update-installed\n')
+    marker = shlex.quote(str(home / OMARCHY_UPDATE_DISABLED))
+    updater = shlex.quote(str(bin_dir / 'launchcraft-ctl'))
+    hook.write_text(
+        '#!/bin/sh\n'
+        f'if [ -e {marker} ]; then exit 0; fi\n'
+        f'ARMIN_LAUNCHER_SUDO=1 exec {updater} update-installed\n'
+    )
     hook.chmod(0o755)
 print(f'Installed {entry}')
 print('Open SUPER+Space (Omarchy) or SUPER (KDE/GNOME) and search Armin Launcher.')

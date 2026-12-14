@@ -5,6 +5,7 @@ const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'
 const DEFAULT_PROFILES = [{label: 'armin0411', url: 'https://github.com/armin0411', kind: 'github'}];
 let state = {apps: [], busy: false}, token = '', filter = 'all', prefsLoaded = false;
 let view = localStorage.getItem('launchcraft-view') === 'list' ? 'list' : 'grid';
+const omarchyAutoUpdate = $('#omarchy-auto-update');
 let zoom = Math.max(.75, Math.min(1.75, Number(localStorage.getItem('launchcraft-zoom')) || 1));
 let profiles = DEFAULT_PROFILES.slice();
 let appDetails = {};
@@ -168,6 +169,10 @@ function applyState(next) {
       applyTheme(next.prefs.theme, false, false);
     }
     if (typeof next.prefs.zoom === 'number') applyZoom(next.prefs.zoom, false);
+    if (typeof next.prefs.omarchy_auto_update === 'boolean') {
+      omarchyAutoUpdate.setAttribute('aria-checked', String(next.prefs.omarchy_auto_update));
+      omarchyAutoUpdate.hidden = false;
+    }
     if (Array.isArray(next.prefs.profiles) && next.prefs.profiles.length) {
       profiles = next.prefs.profiles;
       renderProfiles();
@@ -718,6 +723,18 @@ $('#search').oninput = renderApps;
 $('#sort').onchange = renderApps;
 $('#grid-view').onclick = () => setView('grid');
 $('#list-view').onclick = () => setView('list');
+omarchyAutoUpdate.onclick = async () => {
+  const enabled = omarchyAutoUpdate.getAttribute('aria-checked') !== 'true';
+  omarchyAutoUpdate.disabled = true;
+  try {
+    const result = await post('omarchy-auto-update', {enabled});
+    omarchyAutoUpdate.setAttribute('aria-checked', String(result.enabled));
+  } catch (error) {
+    setNotice(error.message, true);
+  } finally {
+    omarchyAutoUpdate.disabled = false;
+  }
+};
 $('#zoom-out').onclick = () => applyZoom(zoom - .1);
 $('#zoom-in').onclick = () => applyZoom(zoom + .1);
 $('#zoom-reset').onclick = () => applyZoom(1);

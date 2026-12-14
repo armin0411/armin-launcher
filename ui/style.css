@@ -94,6 +94,7 @@ a { color: var(--accent); text-underline-offset: 3px; }
 /* Header */
 .masthead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   padding: 9px 0;
@@ -124,13 +125,43 @@ a { color: var(--accent); text-underline-offset: 3px; }
 }
 h1 { font-size: 16px; letter-spacing: -.4px; font-weight: 700; margin: 0; white-space: nowrap; }
 .title-dot { color: var(--accent); }
-.mast-sep { width: 1px; height: 14px; background: var(--line); flex-shrink: 0; }
 .eyebrow, .mono, .badge, .counts, .filters span, .toolbar select, footer, .table-head, .status-pill {
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 .eyebrow { font-size: 10px; letter-spacing: 1.2px; color: var(--muted); font-weight: 600; white-space: nowrap; }
-.identity p { margin: 0; }
 .mast-actions { display: flex; gap: 6px; align-items: center; }
+.omarchy-auto-update {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 29px;
+  padding: 0 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.omarchy-auto-update-track {
+  width: 24px;
+  height: 14px;
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  background: var(--sunken);
+  padding: 2px;
+}
+.omarchy-auto-update-track::after {
+  content: "";
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.omarchy-auto-update[aria-checked="true"] .omarchy-auto-update-track {
+  border-color: var(--green);
+}
+.omarchy-auto-update[aria-checked="true"] .omarchy-auto-update-track::after {
+  transform: translateX(10px);
+  background: var(--green);
+}
 .mast-actions #theme { padding: 5px 9px; height: 29px; display: inline-flex; align-items: center; justify-content: center; }
 .mast-actions #theme svg { display: block; }
 .mast-actions .add-btn {
@@ -992,7 +1023,7 @@ dialog::backdrop { background: #000a; backdrop-filter: blur(3px); }
     .list .card .menu-wrap { grid-column: 5; }
   }
   @container (max-width: 620px) {
-    .identity .eyebrow, .mast-sep, .mast-actions .zoom { display: none; }
+    .mast-actions .zoom { display: none; }
     main.grid { grid-template-columns: repeat(auto-fill, minmax(min(255px, 100%), 1fr)); }
   }
 }
@@ -1261,7 +1292,6 @@ body.light #ai-send { color: white; }
   .masthead { padding: 14px 0; }
   .identity { gap: 8px; }
   h1 { font-size: 15px; }
-  .identity .eyebrow, .mast-sep { display: none; }
   .logo { width: 24px; height: 24px; font-size: 19px; }
   .mast-actions { gap: 5px; }
   .mast-actions button { padding: 7px 9px; }
