@@ -4,7 +4,7 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
-from launcher import OMARCHY_UPDATE_DISABLED
+from launcher import OMARCHY_UPDATE_ENABLED
 
 root = Path(__file__).resolve().parent
 home = Path.home()
@@ -31,11 +31,11 @@ omarchy_hooks = home / '.config/omarchy/hooks/post-update.d'
 if (home / '.config/omarchy').is_dir() or Path('/usr/share/omarchy').is_dir():
     omarchy_hooks.mkdir(parents=True, exist_ok=True)
     hook = omarchy_hooks / 'armin-launcher.hook'
-    marker = shlex.quote(str(home / OMARCHY_UPDATE_DISABLED))
+    marker = shlex.quote(str(home / OMARCHY_UPDATE_ENABLED))
     updater = shlex.quote(str(bin_dir / 'launchcraft-ctl'))
     hook.write_text(
         '#!/bin/sh\n'
-        f'if [ -e {marker} ]; then exit 0; fi\n'
+        f'if [ ! -e {marker} ]; then exit 0; fi\n'
         f'ARMIN_LAUNCHER_SUDO=1 exec {updater} update-installed\n'
     )
     hook.chmod(0o755)

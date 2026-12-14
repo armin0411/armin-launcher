@@ -183,7 +183,7 @@ main()
             if sys.platform.startswith('linux'):
                 toggle = "document.querySelector('#omarchy-auto-update')"
                 assert cdp.evaluate(f"!{toggle}.hidden && {toggle}.nextElementSibling.classList.contains('zoom')")
-                assert cdp.evaluate(f"{toggle}.getAttribute('aria-checked')") == 'true'
+                assert cdp.evaluate(f"{toggle}.getAttribute('aria-checked')") == 'false'
                 assert 'YOUR SOFTWARE. READY TO GO.' not in cdp.evaluate("document.querySelector('.masthead').textContent")
                 (home / '.config/omarchy').mkdir(parents=True)
                 subprocess.run([sys.executable, str(ROOT / 'install-desktop')], env=env, check=True, capture_output=True)
@@ -194,16 +194,25 @@ main()
                 def run_hook():
                     return subprocess.check_output([str(hook)], env=env, text=True)
 
-                assert run_hook() == '1 update-installed\n'
-                click('#omarchy-auto-update')
-                cdp.until(f"{toggle}.getAttribute('aria-checked') === 'false' && !{toggle}.disabled")
                 assert run_hook() == ''
+                cdp.evaluate(f"""{toggle}.addEventListener('transitionend', event => {{
+                    if (event.pseudoElement === '::after' && event.propertyName === 'transform') {{
+                        window.switchThumbMoved = true;
+                    }}
+                }})""")
+                click('#omarchy-auto-update')
+                cdp.until(f"{toggle}.getAttribute('aria-checked') === 'true' && window.switchThumbMoved")
+                assert run_hook() == '1 update-installed\n'
                 cdp.call('Page.reload')
                 cdp.until(f"!!{toggle} && !{toggle}.hidden && token && !state.refreshing")
-                assert cdp.evaluate(f"{toggle}.getAttribute('aria-checked')") == 'false'
+                assert cdp.evaluate(f"{toggle}.getAttribute('aria-checked')") == 'true'
+                cdp.call('Emulation.setEmulatedMedia', dict(features=[dict(name='prefers-reduced-motion', value='reduce')]))
+                track = f"{toggle}.querySelector('.omarchy-auto-update-track')"
+                assert cdp.evaluate(f"getComputedStyle({track}, '::after').transitionDuration") == '0s'
                 click('#omarchy-auto-update')
-                cdp.until(f"{toggle}.getAttribute('aria-checked') === 'true' && !{toggle}.disabled")
-                assert run_hook() == '1 update-installed\n'
+                cdp.until(f"{toggle}.getAttribute('aria-checked') === 'false'")
+                assert run_hook() == ''
+                cdp.call('Emulation.setEmulatedMedia', dict(features=[]))
             cdp.until("document.querySelector('#counts strong')?.textContent !== undefined")
             assert cdp.evaluate("currentTheme") == 'catppuccin'
             for theme_id in ('default', 'light'):

@@ -140,26 +140,38 @@ h1 { font-size: 16px; letter-spacing: -.4px; font-weight: 700; margin: 0; white-
   white-space: nowrap;
 }
 .omarchy-auto-update-track {
-  width: 24px;
-  height: 14px;
+  flex: none;
+  width: 30px;
+  height: 16px;
   border: 1px solid var(--muted);
-  border-radius: 999px;
+  border-radius: 999px !important;
   background: var(--sunken);
   padding: 2px;
+  transition: background-color .2s ease, border-color .2s ease, box-shadow .2s ease;
 }
 .omarchy-auto-update-track::after {
   content: "";
   display: block;
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   background: var(--muted);
+  box-shadow: 0 1px 2px #0004;
+  transform: translateX(0);
+  transition: transform .28s cubic-bezier(.25, .85, .45, 1.23), background-color .2s ease, scale .14s ease;
+}
+.omarchy-auto-update:hover .omarchy-auto-update-track {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--muted) 18%, transparent);
+}
+.omarchy-auto-update:active .omarchy-auto-update-track::after {
+  scale: .83;
 }
 .omarchy-auto-update[aria-checked="true"] .omarchy-auto-update-track {
+  background-color: color-mix(in srgb, var(--green) 25%, var(--sunken));
   border-color: var(--green);
 }
 .omarchy-auto-update[aria-checked="true"] .omarchy-auto-update-track::after {
-  transform: translateX(10px);
+  transform: translateX(14px);
   background: var(--green);
 }
 .mast-actions #theme { padding: 5px 9px; height: 29px; display: inline-flex; align-items: center; justify-content: center; }
@@ -1323,7 +1335,7 @@ body.light #ai-send { color: white; }
 }
 
 @media(prefers-reduced-motion: reduce) {
-  *, .ai-spinner::before { animation: none !important; transition: none !important; }
+  *, .ai-spinner::before, .omarchy-auto-update-track::after { animation: none !important; transition: none !important; }
 }
 
 /* Keep unavailable updates quiet; the accent fill signals an actionable update. */

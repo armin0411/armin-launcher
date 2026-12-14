@@ -724,15 +724,16 @@ $('#sort').onchange = renderApps;
 $('#grid-view').onclick = () => setView('grid');
 $('#list-view').onclick = () => setView('list');
 omarchyAutoUpdate.onclick = async () => {
+  if (omarchyAutoUpdate.hasAttribute('aria-busy')) return;
   const enabled = omarchyAutoUpdate.getAttribute('aria-checked') !== 'true';
-  omarchyAutoUpdate.disabled = true;
+  omarchyAutoUpdate.setAttribute('aria-busy', 'true');
   try {
     const result = await post('omarchy-auto-update', {enabled});
     omarchyAutoUpdate.setAttribute('aria-checked', String(result.enabled));
   } catch (error) {
     setNotice(error.message, true);
   } finally {
-    omarchyAutoUpdate.disabled = false;
+    omarchyAutoUpdate.removeAttribute('aria-busy');
   }
 };
 $('#zoom-out').onclick = () => applyZoom(zoom - .1);

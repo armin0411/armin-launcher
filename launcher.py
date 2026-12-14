@@ -43,7 +43,7 @@ IS_WIN = sys.platform == 'win32'
 IS_MAC = sys.platform == 'darwin'
 IS_LINUX = sys.platform.startswith('linux')
 ROOT = Path(__file__).resolve().parent
-OMARCHY_UPDATE_DISABLED = Path('.local/share/launchcraft/omarchy-update.disabled')
+OMARCHY_UPDATE_ENABLED = Path('.local/share/launchcraft/omarchy-update.enabled')
 
 
 def detect_platform():
@@ -565,7 +565,7 @@ class Engine:
                 app['build_info'] = self.app_build_info(app, details.get(app['id']), cpu['cores'])
             prefs = copy.deepcopy(self.state['prefs'])
             if IS_LINUX:
-                prefs['omarchy_auto_update'] = not (self.home / OMARCHY_UPDATE_DISABLED).exists()
+                prefs['omarchy_auto_update'] = (self.home / OMARCHY_UPDATE_ENABLED).exists()
             return dict(apps=apps, busy=self.busy, refreshing=self.refreshing, **self.ai_state(), ai_configured=bool(self.get_ai_key('openai')), ai_keys={p: bool(self.get_ai_key(p)) for p in ('openai', 'anthropic', 'gemini', 'openrouter', 'custom', 'subscription')}, ai_cli_tools={c: bool(shutil.which(c)) for c in ('opencode', 'codex', 'claude', 'gemini')}, ai_key_profiles={p: self.public_ai_keys(p) for p in ('openai', 'anthropic', 'gemini', 'openrouter', 'custom')}, ai_active_keys={p: self.active_ai_key_id(p) for p in ('openai', 'anthropic', 'gemini', 'openrouter', 'custom')}, ai_models=copy.deepcopy(self.state.get('ai_models', {})), notice=self.notice, last_error=self.last_error, warnings=self.warnings, platform=self.platform, cpu=cpu, prefs=prefs)
 
     def newer(self, latest, installed):
@@ -2937,12 +2937,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 enabled = data.get('enabled')
                 if type(enabled) is not bool:
                     raise ValueError('enabled must be boolean')
-                marker = engine.home / OMARCHY_UPDATE_DISABLED
+                marker = engine.home / OMARCHY_UPDATE_ENABLED
                 if enabled:
-                    marker.unlink(missing_ok=True)
-                else:
                     marker.parent.mkdir(parents=True, exist_ok=True)
                     marker.touch()
+                else:
+                    marker.unlink(missing_ok=True)
                 self.json(200, {'enabled': enabled})
                 return
             elif path == '/api/prefs':
