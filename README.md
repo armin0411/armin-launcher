@@ -2,7 +2,7 @@
 
 **Armin Launcher** is a fast, zero-dependency local software launcher and updater for **Linux and Windows** built with Python's standard library and plain HTML, CSS, and JavaScript. It binds to a local `127.0.0.1` port and opens in browser app mode. Active installs and AI tasks can finish in the background when you close the window.
 
-[![Download Armin Launcher](https://img.shields.io/badge/%E2%AC%87%EF%B8%8F_Download_Armin_Launcher-Latest_Release-2d81ff?style=for-the-badge&logo=github&logoColor=white)](https://github.com/armin0411/armin-launcher/archive/refs/heads/main.zip)
+[![Download Armin Launcher](https://img.shields.io/badge/%E2%AC%87%EF%B8%8F_Download_Armin_Launcher-Latest_Release-2d81ff?style=for-the-badge&logo=github&logoColor=white)](https://github.com/armin0411/armin-launcher/releases/latest)
 
 > Prefer Git? Clone and launch in seconds:
 > ```sh
@@ -25,7 +25,7 @@
   ```sh
   python3 launcher.py
   ```
-- **Windows**: Double-click `ArminLauncher.pyw` (runs without a console window) or run:
+- **Windows**: Download and double-click [ArminLauncher.exe](https://github.com/armin0411/armin-launcher/releases/latest/download/ArminLauncher.exe). The executable includes Python and keeps your editable catalog in `%LOCALAPPDATA%\ArminLauncher`. To run from source, open `ArminLauncher.pyw` or run:
   ```bat
   python launcher.py
   ```
@@ -48,6 +48,7 @@ python3 launcher.py --headless-server --catalog /tmp/my-catalog.json
 
 - **Unified App Library** — Manage GitHub releases (`.pkg.tar.zst`, `.AppImage`, `.tar.*`), Arch repository packages, and AUR packages from one interface.
 - **Update checks**. The launcher checks releases and package updates in parallel when it opens. Use **Refresh** to check again. If a source is slow or unavailable, the launcher keeps its cached result and reports a warning.
+- **Update with system**. This Linux switch is off by default. On Omarchy it uses the desktop installer's post-update hook. On other systemd desktops it checks for installed package version changes every five minutes using pacman, APT's dpkg database, or RPM. It updates Launcher-managed AppImages and tarballs when the Launcher window is closed. System packages continue to update through the distro's package manager.
 - **AI Maintain**. Open the side panel to ask about an app or run catalog maintenance. Choose a signed-in subscription CLI, an API provider, or a local endpoint under **Settings**. Choose **Maintain** and leave the message blank to audit the full catalog. Hide the panel to keep browsing, or reopen the launcher to follow a running task or see its last result.
 - **Resumable, Verified Downloads** — Interrupted downloads resume via HTTP `Range` requests and are verified against publisher `SHA256SUMS` or asset digests before installation.
 - **Batch Updates** — **Update All** downloads selected release packages and applies them in a single `pkexec pacman -U` transaction.

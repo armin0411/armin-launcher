@@ -4,7 +4,55 @@ import argparse
 import json
 from pathlib import Path
 import sys
-from launcher import Catalog, Engine, ROOT
+from launcher import Catalog, Engine, ROOT, atomic_json, fcntl
+from system_updates import package_upgrade_seen, package_versions, update_marker, versions_path
+
+
+def update_installed(engine, portable_only=False):
+    def eligible(app):
+        return (app['installed'] and not app['hidden'] and app['source']['type'] == 'github_release'
+                and (not portable_only or app['install']['type'] in ('appimage', 'tarball')))
+
+    targets = [app for app in engine.snapshot()['apps'] if eligible(app)] if portable_only else None
+    if targets == []:
+        return
+    if portable_only:
+        engine.refresh(targets)
+    else:
+        engine.refresh()
+    ids = [app['id'] for app in engine.snapshot()['apps'] if eligible(app) and app['update']]
+    if ids:
+        print('Updating Armin Launcher apps:', ', '.join(ids))
+        engine.install_many(ids)
+        print(engine.notice)
+    else:
+        print('All Armin Launcher GitHub/portable apps are up to date.')
+    if portable_only and engine.warnings:
+        raise ValueError('; '.join(engine.warnings))
+
+
+def after_system_update(engine):
+    manager = engine.system_update_manager
+    if not manager or manager == 'Omarchy' or not update_marker(engine.home, manager).exists():
+        return
+    path = versions_path(engine)
+    current = package_versions(engine, manager)
+    try:
+        previous = json.loads(path.read_text())
+    except FileNotFoundError:
+        previous = {}
+    if previous == current:
+        return
+    if package_upgrade_seen(previous, current):
+        lock_path = engine.data / f'desktop-{engine.catalog_key}.lock'
+        with lock_path.open('a+b') as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return
+            # Read state again after taking the lock the desktop server uses.
+            update_installed(Engine(engine.catalog.path), portable_only=True)
+    atomic_json(path, current)
 
 
 def main():
@@ -25,7 +73,8 @@ def main():
     p.add_argument('id', nargs='?')
     p.add_argument('--refresh', action='store_true')
     p.add_argument('--json', action='store_true')
-    sub.add_parser('update-installed', help='refresh and update installed GitHub/portable apps')
+    update = sub.add_parser('update-installed', help='refresh and update installed GitHub/portable apps')
+    update.add_argument('--after-system-update', action='store_true', help='run the opted-in Linux background check')
     args = parser.parse_args()
     cat = Catalog(args.catalog)
     try:
@@ -59,15 +108,10 @@ def main():
             print(f'Catalog {args.command} complete')
         elif args.command == 'update-installed':
             engine = Engine(args.catalog)
-            engine.refresh()
-            snap = engine.snapshot()
-            ids = [a['id'] for a in snap['apps'] if a['installed'] and a['update'] and not a['hidden'] and a['source']['type'] == 'github_release']
-            if not ids:
-                print('All Armin Launcher GitHub/portable apps are up to date.')
+            if args.after_system_update:
+                after_system_update(engine)
             else:
-                print('Updating Armin Launcher apps:', ', '.join(ids))
-                engine.install_many(ids)
-                print(engine.notice)
+                update_installed(engine)
         else:
             engine = Engine(args.catalog)
             if args.refresh:

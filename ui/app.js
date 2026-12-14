@@ -5,7 +5,7 @@ const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'
 const DEFAULT_PROFILES = [{label: 'armin0411', url: 'https://github.com/armin0411', kind: 'github'}];
 let state = {apps: [], busy: false}, token = '', filter = 'all', prefsLoaded = false;
 let view = localStorage.getItem('launchcraft-view') === 'list' ? 'list' : 'grid';
-const omarchyAutoUpdate = $('#omarchy-auto-update');
+const systemAutoUpdate = $('#system-auto-update');
 let zoom = Math.max(.75, Math.min(1.75, Number(localStorage.getItem('launchcraft-zoom')) || 1));
 let profiles = DEFAULT_PROFILES.slice();
 let appDetails = {};
@@ -169,9 +169,14 @@ function applyState(next) {
       applyTheme(next.prefs.theme, false, false);
     }
     if (typeof next.prefs.zoom === 'number') applyZoom(next.prefs.zoom, false);
-    if (typeof next.prefs.omarchy_auto_update === 'boolean') {
-      omarchyAutoUpdate.setAttribute('aria-checked', String(next.prefs.omarchy_auto_update));
-      omarchyAutoUpdate.hidden = false;
+    if (next.prefs.system_auto_update) {
+      const {manager, enabled} = next.prefs.system_auto_update;
+      $('#system-auto-update-label').textContent = manager === 'Omarchy' ? 'Update with Omarchy' : 'Update with system';
+      systemAutoUpdate.title = manager === 'Omarchy'
+        ? 'Update Armin Launcher apps during Omarchy system updates'
+        : `Update portable Launcher apps after ${manager} package upgrades`;
+      systemAutoUpdate.setAttribute('aria-checked', String(enabled));
+      systemAutoUpdate.hidden = false;
     }
     if (Array.isArray(next.prefs.profiles) && next.prefs.profiles.length) {
       profiles = next.prefs.profiles;
@@ -723,17 +728,17 @@ $('#search').oninput = renderApps;
 $('#sort').onchange = renderApps;
 $('#grid-view').onclick = () => setView('grid');
 $('#list-view').onclick = () => setView('list');
-omarchyAutoUpdate.onclick = async () => {
-  if (omarchyAutoUpdate.hasAttribute('aria-busy')) return;
-  const enabled = omarchyAutoUpdate.getAttribute('aria-checked') !== 'true';
-  omarchyAutoUpdate.setAttribute('aria-busy', 'true');
+systemAutoUpdate.onclick = async () => {
+  if (systemAutoUpdate.hasAttribute('aria-busy')) return;
+  const enabled = systemAutoUpdate.getAttribute('aria-checked') !== 'true';
+  systemAutoUpdate.setAttribute('aria-busy', 'true');
   try {
-    const result = await post('omarchy-auto-update', {enabled});
-    omarchyAutoUpdate.setAttribute('aria-checked', String(result.enabled));
+    const result = await post('system-auto-update', {enabled}, {timeoutMs: 25000});
+    systemAutoUpdate.setAttribute('aria-checked', String(result.enabled));
   } catch (error) {
     setNotice(error.message, true);
   } finally {
-    omarchyAutoUpdate.removeAttribute('aria-busy');
+    systemAutoUpdate.removeAttribute('aria-busy');
   }
 };
 $('#zoom-out').onclick = () => applyZoom(zoom - .1);

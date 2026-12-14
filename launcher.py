@@ -30,6 +30,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 import zipfile
+from system_updates import enable_update_timer, package_versions, update_manager, update_marker, versions_path
 try:
     import fcntl
 except ImportError:
@@ -41,9 +42,12 @@ except ImportError:
 
 IS_WIN = sys.platform == 'win32'
 IS_MAC = sys.platform == 'darwin'
-IS_LINUX = sys.platform.startswith('linux')
 ROOT = Path(__file__).resolve().parent
-OMARCHY_UPDATE_ENABLED = Path('.local/share/launchcraft/omarchy-update.enabled')
+FROZEN = getattr(sys, 'frozen', False)
+
+
+def windows_data_dir(home):
+    return Path(os.environ.get('LOCALAPPDATA') or home / 'AppData/Local') / 'ArminLauncher'
 
 
 def detect_platform():
@@ -239,10 +243,10 @@ class Engine:
         self.catalog = Catalog(catalog)
         self.platform = detect_platform()
         self.home = Path(home or Path.home())
+        self.system_update_manager = update_manager(self.home, self.platform)
         if IS_WIN and home is None:
-            local = Path(os.environ.get('LOCALAPPDATA') or self.home / 'AppData/Local')
-            self.data = local / 'ArminLauncher'
-            self.downloads = local / 'ArminLauncher/downloads'
+            self.data = windows_data_dir(self.home)
+            self.downloads = self.data / 'downloads'
         else:
             self.data = self.home / '.local/share/launchcraft'
             self.downloads = self.home / '.cache/launchcraft/downloads'
@@ -288,6 +292,21 @@ class Engine:
     def save(self):
         with self.lock:
             atomic_json(self.state_path, self.state)
+
+    def set_system_auto_update(self, enabled):
+        manager = self.system_update_manager
+        if not manager or type(enabled) is not bool:
+            raise ValueError('A supported Linux package manager and a boolean setting are required')
+        marker = update_marker(self.home, manager)
+        with self.lock:
+            if not enabled:
+                marker.unlink(missing_ok=True)
+            elif not marker.exists():
+                if manager != 'Omarchy':
+                    atomic_json(versions_path(self), package_versions(self, manager))
+                    enable_update_timer(self)
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                marker.touch()
 
     def emit(self, kind, data):
         with self.lock:
@@ -564,8 +583,8 @@ class Engine:
                 app['compatible'] = self.is_compatible(app)
                 app['build_info'] = self.app_build_info(app, details.get(app['id']), cpu['cores'])
             prefs = copy.deepcopy(self.state['prefs'])
-            if IS_LINUX:
-                prefs['omarchy_auto_update'] = (self.home / OMARCHY_UPDATE_ENABLED).exists()
+            if manager := self.system_update_manager:
+                prefs['system_auto_update'] = {'manager': manager, 'enabled': update_marker(self.home, manager).exists()}
             return dict(apps=apps, busy=self.busy, refreshing=self.refreshing, **self.ai_state(), ai_configured=bool(self.get_ai_key('openai')), ai_keys={p: bool(self.get_ai_key(p)) for p in ('openai', 'anthropic', 'gemini', 'openrouter', 'custom', 'subscription')}, ai_cli_tools={c: bool(shutil.which(c)) for c in ('opencode', 'codex', 'claude', 'gemini')}, ai_key_profiles={p: self.public_ai_keys(p) for p in ('openai', 'anthropic', 'gemini', 'openrouter', 'custom')}, ai_active_keys={p: self.active_ai_key_id(p) for p in ('openai', 'anthropic', 'gemini', 'openrouter', 'custom')}, ai_models=copy.deepcopy(self.state.get('ai_models', {})), notice=self.notice, last_error=self.last_error, warnings=self.warnings, platform=self.platform, cpu=cpu, prefs=prefs)
 
     def newer(self, latest, installed):
@@ -1972,8 +1991,9 @@ class Engine:
             version = match[1]
         return self._package_release(app, version)
 
-    def refresh(self):
-        apps = self.catalog.load()['apps']
+    def refresh(self, apps=None):
+        if apps is None:
+            apps = self.catalog.load()['apps']
         with self.lock:
             run = RefreshRun(self.cancel, self.state['http'])
             checked = {app['id']: self.cached_release(app).get('checked') or 0 for app in apps}
@@ -2931,18 +2951,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 engine.notice = 'Cancellation requested. Active package transactions finish safely.'
             elif path == '/api/open':
                 engine.open_app(data['id'])
-            elif path == '/api/omarchy-auto-update':
-                if not IS_LINUX:
-                    raise ValueError('Omarchy auto-updates are available on Linux')
+            elif path == '/api/system-auto-update':
                 enabled = data.get('enabled')
-                if type(enabled) is not bool:
-                    raise ValueError('enabled must be boolean')
-                marker = engine.home / OMARCHY_UPDATE_ENABLED
-                if enabled:
-                    marker.parent.mkdir(parents=True, exist_ok=True)
-                    marker.touch()
-                else:
-                    marker.unlink(missing_ok=True)
+                engine.set_system_auto_update(enabled)
                 self.json(200, {'enabled': enabled})
                 return
             elif path == '/api/prefs':
@@ -3070,7 +3081,9 @@ def ensure_home_menu_shortcut():
     try:
         if IS_WIN:
             appdata = os.environ.get('APPDATA')
-            if appdata and not (Path(appdata) / 'Microsoft/Windows/Start Menu/Programs/Armin Launcher.lnk').exists():
+            if appdata and FROZEN:
+                install_windows_shortcut('Armin Launcher', sys.executable)
+            elif appdata and not (Path(appdata) / 'Microsoft/Windows/Start Menu/Programs/Armin Launcher.lnk').exists():
                 pyw = Path(sys.executable).with_name('pythonw.exe')
                 exe = str(pyw if pyw.is_file() else sys.executable)
                 install_windows_shortcut('Armin Launcher', exe, f'"{ROOT / "ArminLauncher.pyw"}"')
@@ -3145,14 +3158,23 @@ def desktop_server(engine, grace, startup_timeout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=0)
-    default_catalog = ROOT / ('catalog.windows.json' if IS_WIN and (ROOT / 'catalog.windows.json').is_file() else 'catalog.json')
-    parser.add_argument('--catalog', type=Path, default=default_catalog)
+    parser.add_argument('--catalog', type=Path)
     parser.add_argument('--headless-server', '--no-browser', action='store_true', dest='no_browser')
     parser.add_argument('--grace', type=float, default=3.5, help='seconds after the last SSE disconnect')
     parser.add_argument('--startup-timeout', type=float, default=20, help='seconds to wait for the first SSE client')
     args = parser.parse_args()
     # Never create or replace a catalog at build time; missing runtime data is explicit.
     try:
+        if args.catalog is None:
+            args.catalog = ROOT / ('catalog.windows.json' if IS_WIN else 'catalog.json')
+            if IS_WIN and FROZEN:
+                seed = args.catalog
+                args.catalog = windows_data_dir(Path.home()) / seed.name
+                with Catalog(args.catalog).locked():
+                    if not args.catalog.exists():
+                        atomic_json(args.catalog, Catalog(seed).load())
+            elif not args.catalog.is_file():
+                args.catalog = ROOT / 'catalog.json'
         engine = Engine(args.catalog)
         engine.catalog.load()
         grace = max(.1, args.grace)

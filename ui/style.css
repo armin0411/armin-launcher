@@ -130,7 +130,7 @@ h1 { font-size: 16px; letter-spacing: -.4px; font-weight: 700; margin: 0; white-
 }
 .eyebrow { font-size: 10px; letter-spacing: 1.2px; color: var(--muted); font-weight: 600; white-space: nowrap; }
 .mast-actions { display: flex; gap: 6px; align-items: center; }
-.omarchy-auto-update {
+.system-auto-update {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -139,7 +139,7 @@ h1 { font-size: 16px; letter-spacing: -.4px; font-weight: 700; margin: 0; white-
   font-size: 11px;
   white-space: nowrap;
 }
-.omarchy-auto-update-track {
+.system-auto-update-track {
   flex: none;
   width: 30px;
   height: 16px;
@@ -149,7 +149,7 @@ h1 { font-size: 16px; letter-spacing: -.4px; font-weight: 700; margin: 0; white-
   padding: 2px;
   transition: background-color .2s ease, border-color .2s ease, box-shadow .2s ease;
 }
-.omarchy-auto-update-track::after {
+.system-auto-update-track::after {
   content: "";
   display: block;
   width: 10px;
@@ -160,17 +160,17 @@ h1 { font-size: 16px; letter-spacing: -.4px; font-weight: 700; margin: 0; white-
   transform: translateX(0);
   transition: transform .28s cubic-bezier(.25, .85, .45, 1.23), background-color .2s ease, scale .14s ease;
 }
-.omarchy-auto-update:hover .omarchy-auto-update-track {
+.system-auto-update:hover .system-auto-update-track {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--muted) 18%, transparent);
 }
-.omarchy-auto-update:active .omarchy-auto-update-track::after {
+.system-auto-update:active .system-auto-update-track::after {
   scale: .83;
 }
-.omarchy-auto-update[aria-checked="true"] .omarchy-auto-update-track {
+.system-auto-update[aria-checked="true"] .system-auto-update-track {
   background-color: color-mix(in srgb, var(--green) 25%, var(--sunken));
   border-color: var(--green);
 }
-.omarchy-auto-update[aria-checked="true"] .omarchy-auto-update-track::after {
+.system-auto-update[aria-checked="true"] .system-auto-update-track::after {
   transform: translateX(14px);
   background: var(--green);
 }
@@ -1335,7 +1335,7 @@ body.light #ai-send { color: white; }
 }
 
 @media(prefers-reduced-motion: reduce) {
-  *, .ai-spinner::before, .omarchy-auto-update-track::after { animation: none !important; transition: none !important; }
+  *, .ai-spinner::before, .system-auto-update-track::after { animation: none !important; transition: none !important; }
 }
 
 /* Keep unavailable updates quiet; the accent fill signals an actionable update. */

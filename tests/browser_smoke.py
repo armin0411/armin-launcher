@@ -139,6 +139,8 @@ print(json.dumps({'reply': reply}))
 """)
         codex.chmod(0o755)
         env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=str(home / '.config'), PATH=f'{home}{os.pathsep}{os.environ["PATH"]}')
+        if sys.platform.startswith('linux'):
+            (home / '.config/omarchy').mkdir(parents=True)
         for variable in ('OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'OPENROUTER_API_KEY'):
             env.pop(variable, None)
         offline_launcher = """
@@ -181,11 +183,10 @@ main()
                 cdp.evaluate(f'document.querySelector({json.dumps(selector)}).click()')
             cdp.call('Emulation.setDeviceMetricsOverride', dict(width=1440, height=1100, deviceScaleFactor=1, mobile=False))
             if sys.platform.startswith('linux'):
-                toggle = "document.querySelector('#omarchy-auto-update')"
+                toggle = "document.querySelector('#system-auto-update')"
                 assert cdp.evaluate(f"!{toggle}.hidden && {toggle}.nextElementSibling.classList.contains('zoom')")
                 assert cdp.evaluate(f"{toggle}.getAttribute('aria-checked')") == 'false'
                 assert 'YOUR SOFTWARE. READY TO GO.' not in cdp.evaluate("document.querySelector('.masthead').textContent")
-                (home / '.config/omarchy').mkdir(parents=True)
                 subprocess.run([sys.executable, str(ROOT / 'install-desktop')], env=env, check=True, capture_output=True)
                 hook = home / '.config/omarchy/hooks/post-update.d/armin-launcher.hook'
                 updater = home / '.local/bin/launchcraft-ctl'
@@ -200,16 +201,16 @@ main()
                         window.switchThumbMoved = true;
                     }}
                 }})""")
-                click('#omarchy-auto-update')
+                click('#system-auto-update')
                 cdp.until(f"{toggle}.getAttribute('aria-checked') === 'true' && window.switchThumbMoved")
                 assert run_hook() == '1 update-installed\n'
                 cdp.call('Page.reload')
                 cdp.until(f"!!{toggle} && !{toggle}.hidden && token && !state.refreshing")
                 assert cdp.evaluate(f"{toggle}.getAttribute('aria-checked')") == 'true'
                 cdp.call('Emulation.setEmulatedMedia', dict(features=[dict(name='prefers-reduced-motion', value='reduce')]))
-                track = f"{toggle}.querySelector('.omarchy-auto-update-track')"
+                track = f"{toggle}.querySelector('.system-auto-update-track')"
                 assert cdp.evaluate(f"getComputedStyle({track}, '::after').transitionDuration") == '0s'
-                click('#omarchy-auto-update')
+                click('#system-auto-update')
                 cdp.until(f"{toggle}.getAttribute('aria-checked') === 'false'")
                 assert run_hook() == ''
                 cdp.call('Emulation.setEmulatedMedia', dict(features=[]))
