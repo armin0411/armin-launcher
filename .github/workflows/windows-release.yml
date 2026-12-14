@@ -31,27 +31,35 @@ jobs:
           $listener.Start()
           $port = $listener.LocalEndpoint.Port
           $listener.Stop()
-          $app = Start-Process dist/ArminLauncher.exe -ArgumentList '--no-browser', '--port', $port, '--startup-timeout', '45' -PassThru
+          # Exercise the standalone bundle without querying WinGet's live sources.
+          $originalPath = $env:Path
           try {
-            $state = $null
-            for ($i = 0; $i -lt 30 -and !$state; $i++) {
-              if ($app.HasExited) { throw "Armin Launcher exited at startup" }
+            $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+            $app = Start-Process dist/ArminLauncher.exe -ArgumentList '--no-browser', '--port', $port, '--startup-timeout', '30' -PassThru
+          } finally {
+            $env:Path = $originalPath
+          }
+          try {
+            $page = $null
+            for ($i = 0; $i -lt 20 -and !$page; $i++) {
+              if ($app.HasExited) { throw "Armin Launcher exited with code $($app.ExitCode)" }
               try {
-                $state = Invoke-RestMethod "http://127.0.0.1:$port/api/state" -TimeoutSec 3
+                $page = Invoke-WebRequest "http://127.0.0.1:$port/" -TimeoutSec 2
               } catch {
                 Start-Sleep -Seconds 1
               }
             }
+            if (!$page) { throw 'Bundled app did not serve its home page' }
+            if ($page.Content -notmatch 'id="system-auto-update"[^>]*\bhidden\b') { throw 'Windows UI failed to load with the update switch hidden' }
+            $state = Invoke-RestMethod "http://127.0.0.1:$port/api/state" -TimeoutSec 10
             if ($state.platform -ne 'windows' -or !$state.apps.Count) { throw 'Bundled Windows catalog failed to load' }
             if ($state.prefs.PSObject.Properties.Name -contains 'system_auto_update') { throw 'Linux update switch exposed on Windows' }
             if (!(Test-Path (Join-Path $env:LOCALAPPDATA 'ArminLauncher/catalog.windows.json'))) { throw 'Writable Windows catalog missing' }
-            $page = Invoke-WebRequest "http://127.0.0.1:$port/"
-            if ($page.Content -notmatch 'id="system-auto-update"[^>]*\bhidden\b') { throw 'Windows UI failed to load with the update switch hidden' }
             foreach ($asset in @('app.js', 'style.css', 'details.json')) {
               Invoke-WebRequest "http://127.0.0.1:$port/$asset" | Out-Null
             }
           } finally {
-            if (!$app.HasExited) { $app.WaitForExit(50000) | Out-Null }
+            if (!$app.HasExited) { $app.WaitForExit(35000) | Out-Null }
           }
       - name: Publish Windows executable
         env:
